@@ -1,16 +1,8 @@
-import { walk } from "jsr:@std/fs/walk";
-import {
-  basename,
-  dirname,
-  extname,
-  globToRegExp,
-  join,
-  relative,
-} from "jsr:@std/path";
-import { sprintf } from "jsr:@std/fmt/printf";
-import { blue, cyan, dim, green, red, yellow } from "jsr:@std/fmt/colors";
-import { Spinner } from "jsr:@std/cli/unstable-spinner";
-import moment from "npm:moment";
+import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { createInterface } from "node:readline";
+import { basename, dirname, extname, join, relative } from "node:path";
+import pc from "picocolors";
+import moment from "moment";
 import {
   formatProperties,
   parseFrontmatter,
@@ -18,6 +10,8 @@ import {
   translate,
 } from "./translate.ts";
 import { outlineChunks, splitIntoChunks } from "./outline.ts";
+
+const { blue, cyan, dim, green, red, yellow } = pc;
 
 interface ObsidianDailyNotesConfig {
   format?: string;
@@ -44,13 +38,105 @@ interface MigrationPlan {
   message?: string;
 }
 
+// Minimal TTY spinner — replaces @std/cli/unstable-spinner.
+class Spinner {
+  private interval?: ReturnType<typeof setInterval>;
+  private frameIdx = 0;
+  private readonly frames = [
+    "⠋",
+    "⠙",
+    "⠹",
+    "⠸",
+    "⠼",
+    "⠴",
+    "⠦",
+    "⠧",
+    "⠇",
+    "⠏",
+  ];
+  message: string;
+  private readonly paint?: (s: string) => string;
+
+  constructor(opts: { message: string; color?: "cyan" }) {
+    this.message = opts.message;
+    const palette: Record<string, (s: string) => string> = { cyan };
+    this.paint = opts.color ? palette[opts.color] : undefined;
+  }
+
+  start() {
+    if (!process.stdout.isTTY) {
+      process.stdout.write(`${this.message}\n`);
+      return;
+    }
+    this.render();
+    this.interval = setInterval(() => this.render(), 80);
+  }
+
+  private render() {
+    const frame = this.frames[this.frameIdx];
+    this.frameIdx = (this.frameIdx + 1) % this.frames.length;
+    const painted = this.paint ? this.paint(frame) : frame;
+    process.stdout.write(`\r\x1b[K${painted} ${this.message}`);
+  }
+
+  stop() {
+    if (this.interval) {
+      clearInterval(this.interval);
+      this.interval = undefined;
+    }
+    if (process.stdout.isTTY) {
+      process.stdout.write("\r\x1b[K");
+    }
+  }
+}
+
+async function confirm(message: string): Promise<boolean> {
+  process.stdout.write(`${message} [y/N] `);
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise<boolean>((resolve) => {
+    rl.once("line", (line) => {
+      rl.close();
+      resolve(/^y(es)?$/i.test(line.trim()));
+    });
+  });
+}
+
+// Recursive file walk that prunes matching directories entirely (avoids
+// descending into .git, .obsidian, etc). Hidden directories are always
+// pruned — they're plugin state, not notes. I/O errors on a specific
+// subtree are captured into `errors` rather than aborting the scan.
+async function* walkFiles(
+  dir: string,
+  skip: RegExp[],
+  errors: { path: string; reason: string }[],
+): AsyncIterable<string> {
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch (err) {
+    const e = err as NodeJS.ErrnoException;
+    errors.push({ path: dir, reason: e.code ?? e.message });
+    return;
+  }
+  for (const entry of entries) {
+    const full = join(dir, entry.name);
+    if (skip.some((rx) => rx.test(full))) continue;
+    if (entry.isDirectory()) {
+      if (entry.name.startsWith(".")) continue;
+      yield* walkFiles(full, skip, errors);
+    } else if (entry.isFile()) {
+      yield full;
+    }
+  }
+}
+
 // Function to read and parse Obsidian's daily notes configuration
 async function readDailyNotesConfig(
   vaultPath: string,
 ): Promise<ObsidianDailyNotesConfig> {
   try {
     const configPath = join(vaultPath, ".obsidian", "daily-notes.json");
-    const content = await Deno.readTextFile(configPath);
+    const content = await readFile(configPath, "utf8");
     return JSON.parse(content);
   } catch (_error) {
     console.warn(
@@ -87,7 +173,7 @@ async function _readObsidianAppConfig(
 ): Promise<ObsidianAppConfig> {
   try {
     const configPath = join(vaultPath, ".obsidian", "app.json");
-    const content = await Deno.readTextFile(configPath);
+    const content = await readFile(configPath, "utf8");
     return JSON.parse(content);
   } catch (_error) {
     console.warn(
@@ -262,7 +348,7 @@ export function markdownToLogseq(
 // Function to execute migration plan
 async function executeMigrationPlan(
   plans: MigrationPlan[],
-): Promise<void> {
+): Promise<{ failures: { plan: MigrationPlan; error: Error }[] }> {
   const spinner = new Spinner({
     message: "Executing migration plan...",
     color: "cyan",
@@ -271,35 +357,44 @@ async function executeMigrationPlan(
 
   let processed = 0;
   const total = plans.length;
+  const failures: { plan: MigrationPlan; error: Error }[] = [];
 
   for (const plan of plans) {
-    spinner.message = sprintf(
-      "Processing (%d/%d): %s",
-      processed + 1,
-      total,
-      dim(relative("", plan.inputPath)),
-    );
+    spinner.message = `Processing (${processed + 1}/${total}): ${
+      dim(relative("", plan.inputPath))
+    }`;
 
-    // Ensure destination directory exists
-    await Deno.mkdir(dirname(plan.outputPath), { recursive: true });
+    try {
+      // Ensure destination directory exists
+      await mkdir(dirname(plan.outputPath), { recursive: true });
 
-    if (plan.type === "assets") {
-      // Simple copy for assets
-      await Deno.copyFile(plan.inputPath, plan.outputPath);
-    } else {
-      // Process markdown files
-      const content = await Deno.readTextFile(plan.inputPath);
-      const convertedContent = await markdownToLogseq(
-        content,
-        plan,
-      );
-      await Deno.writeTextFile(plan.outputPath, convertedContent);
+      if (plan.type === "assets") {
+        // Simple copy for assets
+        await copyFile(plan.inputPath, plan.outputPath);
+      } else {
+        // Process markdown files
+        const content = await readFile(plan.inputPath, "utf8");
+        let convertedContent: string;
+        try {
+          convertedContent = markdownToLogseq(content, plan);
+        } catch (err) {
+          // Conversion failed (typically bad YAML frontmatter). Fall back to
+          // copying the raw content so the file lands in the output and the
+          // user can fix it manually. Record the failure for the summary.
+          failures.push({ plan, error: err as Error });
+          convertedContent = content;
+        }
+        await writeFile(plan.outputPath, convertedContent, "utf8");
+      }
+    } catch (err) {
+      failures.push({ plan, error: err as Error });
     }
 
     processed++;
   }
 
   spinner.stop();
+  return { failures };
 }
 
 const defaultConfig: MigrationConfig = {
@@ -337,9 +432,6 @@ export async function migrateVault(
 
   prepSpinner.stop();
 
-  // Request permissions to read from input directory
-  await Deno.permissions.request({ name: "read", path: inputDir });
-
   // Initialize spinner for file discovery
   const scanSpinner = new Spinner({
     message: `📦 Finding files in ${dim(inputDir)}...`,
@@ -350,37 +442,44 @@ export async function migrateVault(
   // Read Obsidian configuration
   const dailyNotesConfig = await readDailyNotesConfig(inputDir);
 
-  // Find all files
-  const discoveredFiles = walk(inputDir, {
-    includeDirs: false,
-    // These are hard-ignored patterns:
-    skip: [
-      /\.DS_Store/,
-      /\.git/,
-      /\.obsidian/,
-      /\.trash/,
-      /\.vscode/,
-    ],
-  });
+  // Precompile ignore globs (these match the path relative to inputDir).
+  const ignoreGlobs = migrationConfig.ignoredPaths.map((pattern) => ({
+    pattern,
+    glob: new Bun.Glob(pattern),
+  }));
+
+  // Hard-ignored directory patterns (pruned during walk).
+  const hardSkip = [
+    /\.DS_Store/,
+    /\.git/,
+    /\.obsidian/,
+    /\.trash/,
+    /\.vscode/,
+  ];
+
   const files: string[] = [];
-  // Track soft-ignored paths
   const ignored: Record<string, number> = {};
-  for await (const entry of discoveredFiles) {
-    // Skip ignored paths
-    const ignorePattern = migrationConfig.ignoredPaths.find((pattern) =>
-      globToRegExp(pattern).test(relative(inputDir, entry.path))
-    );
-    if (ignorePattern) {
-      const key = ignorePattern.includes("**")
-        ? dirname(relative(inputDir, entry.path)).split("/")[0]
-        : ignorePattern;
-      ignored[key] = (ignored[key] || 0) + 1;
+  const walkErrors: { path: string; reason: string }[] = [];
+  for await (const filePath of walkFiles(inputDir, hardSkip, walkErrors)) {
+    const relPath = relative(inputDir, filePath);
+    const match = ignoreGlobs.find(({ glob }) => glob.match(relPath));
+    if (match) {
+      ignored[match.pattern] = (ignored[match.pattern] || 0) + 1;
       continue;
     }
-    files.push(entry.path);
+    files.push(filePath);
   }
 
   scanSpinner.stop();
+
+  if (walkErrors.length) {
+    console.log(
+      yellow(`\n⚠️  Could not read ${walkErrors.length} path(s):`),
+    );
+    for (const { path, reason } of walkErrors) {
+      console.log(yellow(`  - ${relative(inputDir, path) || path} (${reason})`));
+    }
+  }
 
   if (files.length === 0) {
     console.log(yellow("\n⚠️  No files found in the specified directory.\n"));
@@ -405,8 +504,8 @@ export async function migrateVault(
 
   const ignoredTotal = Object.values(ignored).reduce((a, b) => a + b, 0);
   console.log(dim(`\nIgnored: ${ignoredTotal} files`));
-  for (const [path, count] of Object.entries(ignored)) {
-    console.log(dim(`- ${path} (${count} files)`));
+  for (const [pattern, count] of Object.entries(ignored)) {
+    console.log(dim(`- ${pattern} (${count} files)`));
   }
 
   if (migrationConfig.dryRun) {
@@ -424,22 +523,42 @@ export async function migrateVault(
   }
 
   // Execute migration
-  await Deno.permissions.request({ name: "write", path: outputDir });
-  await executeMigrationPlan(plans);
+  const { failures } = await executeMigrationPlan(plans);
 
-  console.log(green("\n✅ Migration completed successfully!\n"));
+  if (failures.length) {
+    console.log(
+      yellow(
+        `\n⚠️  ${failures.length} file(s) had issues (written as-is, fix manually):`,
+      ),
+    );
+    for (const { plan, error } of failures) {
+      const firstLine = (error.message ?? String(error)).split("\n")[0];
+      console.log(
+        yellow(`  - ${relative(inputDir, plan.inputPath)}: ${firstLine}`),
+      );
+    }
+  }
+
+  console.log(
+    green(
+      `\n✅ Migration completed: ${plans.length - failures.length}/${plans.length} files converted${
+        failures.length ? ` (${failures.length} copied raw)` : ""
+      }.\n`,
+    ),
+  );
 }
 
 // CLI handler
 if (import.meta.main) {
-  const inputDir = Deno.args[0];
-  const outputDir = Deno.args[1];
+  const args = Bun.argv.slice(2);
+  const inputDir = args[0];
+  const outputDir = args[1];
 
-  const flags = new Set(Deno.args.slice(2));
+  const flags = new Set(args.slice(2));
 
   if (!inputDir || !outputDir) {
     console.log(
-      "Usage: deno run outbreak.ts <input-dir> <output-dir> [options]",
+      "Usage: bun run outbreak.ts <input-dir> <output-dir> [options]",
     );
     console.log("\nOptions:");
     console.log(
@@ -448,7 +567,7 @@ if (import.meta.main) {
     console.log(
       "  --dry-run           Show what would be migrated without making changes",
     );
-    Deno.exit(1);
+    process.exit(1);
   }
 
   // Parse options
@@ -460,6 +579,6 @@ if (import.meta.main) {
   await migrateVault(inputDir, outputDir, options)
     .catch((error) => {
       console.error("\n❌ Error during migration:", error);
-      Deno.exit(1);
+      process.exit(1);
     });
 }

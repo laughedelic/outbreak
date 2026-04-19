@@ -1,9 +1,13 @@
-import { assertEquals } from "jsr:@std/assert";
-import { translate, TranslationConfig } from "./translate.ts";
+import { describe, expect, test } from "bun:test";
+const assertEquals = <T>(actual: T, expected: T, _msg?: string): void => {
+  expect(actual).toEqual(expected as never);
+};
+import { translate } from "./translate.ts";
+import type { TranslationConfig } from "./translate.ts";
 
 // Task Tests
-Deno.test("Tasks", async (t) => {
-  await t.step("simple tasks", () => {
+describe("Tasks", () => {
+  test("simple tasks", async () => {
     const input = [
       "- [ ] Todo task",
       "- [/] In progress",
@@ -21,7 +25,7 @@ Deno.test("Tasks", async (t) => {
     assertEquals(translate(input), expected);
   });
 
-  await t.step("nested tasks", () => {
+  test("nested tasks", async () => {
     const input = [
       "- [ ] Parent task",
       "  - [x] Child task",
@@ -37,15 +41,15 @@ Deno.test("Tasks", async (t) => {
     assertEquals(translate(input), expected);
   });
 
-  await t.step("task with other content", () => {
+  test("task with other content", async () => {
     const input = "- [ ] Task with ==highlight== and [[Page|alias]]";
     const expected = "- TODO Task with ^^highlight^^ and [alias]([[Page]])";
     assertEquals(translate(input), expected);
   });
 });
 
-Deno.test("Task advanced features", async (t) => {
-  await t.step("basic task statuses", () => {
+describe("Task advanced features", () => {
+  test("basic task statuses", async () => {
     const tests = [
       {
         name: "converts empty checkbox to TODO",
@@ -78,7 +82,7 @@ Deno.test("Task advanced features", async (t) => {
     }
   });
 
-  await t.step("task priorities", () => {
+  test("task priorities", async () => {
     const config: TranslationConfig = {
       tasks: {
         priorityMapping: {
@@ -139,7 +143,7 @@ Deno.test("Task advanced features", async (t) => {
     }
   });
 
-  await t.step("task dates", () => {
+  test("task dates", async () => {
     const config: TranslationConfig = {
       tasks: {
         convertDates: true,
@@ -191,7 +195,7 @@ Deno.test("Task advanced features", async (t) => {
     }
   });
 
-  await t.step("indentation", () => {
+  test("indentation", async () => {
     const config: TranslationConfig = {
       tasks: {
         convertDates: true,
@@ -223,7 +227,7 @@ Deno.test("Task advanced features", async (t) => {
     }
   });
 
-  await t.step("global filter", () => {
+  test("global filter", async () => {
     const config: TranslationConfig = {
       tasks: {
         globalFilterTag: "#task",
@@ -262,7 +266,7 @@ Deno.test("Task advanced features", async (t) => {
     }
   });
 
-  await t.step("combined features", () => {
+  test("combined features", async () => {
     const config: TranslationConfig = {
       tasks: {
         globalFilterTag: "#task",
@@ -299,7 +303,7 @@ Deno.test("Task advanced features", async (t) => {
     }
   });
 
-  await t.step("tasks with edge cases", () => {
+  test("tasks with edge cases", async () => {
     const tests = [
       {
         name: "empty task with indentation",
@@ -329,26 +333,26 @@ Deno.test("Task advanced features", async (t) => {
 });
 
 // Highlight Tests
-Deno.test("Highlights", async (t) => {
-  await t.step("simple highlight", () => {
+describe("Highlights", () => {
+  test("simple highlight", async () => {
     const input = "Text with ==highlighted== words";
     const expected = "Text with ^^highlighted^^ words";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("multiple highlights", () => {
+  test("multiple highlights", async () => {
     const input = "Text with ==multiple== ==highlights== here";
     const expected = "Text with ^^multiple^^ ^^highlights^^ here";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("nested formatting", () => {
+  test("nested formatting", async () => {
     const input = "==highlight with **bold** inside==";
     const expected = "^^highlight with **bold** inside^^";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("multiline highlight", () => {
+  test("multiline highlight", async () => {
     const input = "==highlight\nspanning\nlines==";
     const expected = "^^highlight\nspanning\nlines^^";
     assertEquals(translate(input), expected);
@@ -356,32 +360,32 @@ Deno.test("Highlights", async (t) => {
 });
 
 // Wiki-link Tests
-Deno.test("Wiki-links", async (t) => {
-  await t.step("simple alias", () => {
+describe("Wiki-links", () => {
+  test("simple alias", async () => {
     const input = "[[Page Name|Custom Title]]";
     const expected = "[Custom Title]([[Page Name]])";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("multiple aliases in text", () => {
+  test("multiple aliases in text", async () => {
     const input = "See [[Page 1|Title 1]] and [[Page 2|Title 2]]";
     const expected = "See [Title 1]([[Page 1]]) and [Title 2]([[Page 2]])";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("link with special characters", () => {
+  test("link with special characters", async () => {
     const input = "[[Page/With/Path|Custom Title]]";
     const expected = "[Custom Title]([[Page/With/Path]])";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("nested within task", () => {
+  test("nested within task", async () => {
     const input = "- [ ] Check [[Page|Title]]";
     const expected = "- TODO Check [Title]([[Page]])";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("wiki-link edge cases", () => {
+  test("wiki-link edge cases", async () => {
     const tests = [
       {
         name: "link with special characters",
@@ -412,33 +416,33 @@ Deno.test("Wiki-links", async (t) => {
 });
 
 // Embed Tests
-Deno.test("Embeds", async (t) => {
-  await t.step("simple embed", () => {
+describe("Embeds", () => {
+  test("simple embed", async () => {
     const input = "Check this embed: ![[Page]]";
     const expected = "Check this embed: {{embed [[Page]]}}";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("embed with path", () => {
+  test("embed with path", async () => {
     const input = "Embed with path: ![[path/to/Page]]";
     const expected = "Embed with path: {{embed [[path/to/Page]]}}";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("multiple embeds", () => {
+  test("multiple embeds", async () => {
     const input = "Multiple embeds: ![[Page1]] and ![[Page2]]";
     const expected =
       "Multiple embeds: {{embed [[Page1]]}} and {{embed [[Page2]]}}";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("embed within task", () => {
+  test("embed within task", async () => {
     const input = "- [ ] Check this embed: ![[Page]]";
     const expected = "- TODO Check this embed: {{embed [[Page]]}}";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("YouTube video embed", () => {
+  test("YouTube video embed", async () => {
     const input =
       "Watch this video: ![Video](https://www.youtube.com/watch?v=yu27PWzJI_Y)";
     const expected =
@@ -446,15 +450,15 @@ Deno.test("Embeds", async (t) => {
     assertEquals(translate(input), expected);
   });
 
-  await t.step("Vimeo video embed", () => {
+  test("Vimeo video embed", async () => {
     const input = "Watch this video: ![Video](https://vimeo.com/123456789)";
     const expected = "Watch this video: {{video https://vimeo.com/123456789}}";
     assertEquals(translate(input), expected);
   });
 });
 
-Deno.test("Quotes and Callouts", async (t) => {
-  await t.step("simple quote", () => {
+describe("Quotes and Callouts", () => {
+  test("simple quote", async () => {
     const input = `
 > This is a quote.
 > Another line in the quote.
@@ -470,7 +474,7 @@ Another line in the quote.
     assertEquals(translate(input), expected);
   });
 
-  await t.step("simple callout", () => {
+  test("simple callout", async () => {
     const input = `
 > [!note]
 > This is a note.
@@ -487,7 +491,7 @@ Another line in the note.
     assertEquals(translate(input), expected);
   });
 
-  await t.step("callout with a title", () => {
+  test("callout with a title", async () => {
     const input = `
 > [!tip] Tip title
 > This is a tip.
@@ -507,14 +511,14 @@ Another line in the tip.
 });
 
 // Complex Cases
-Deno.test("Complex Cases", async (t) => {
-  await t.step("mixed elements", () => {
+describe("Complex Cases", () => {
+  test("mixed elements", async () => {
     const input = "- [ ] Task with ==highlight== and [[Page|alias]]";
     const expected = "- TODO Task with ^^highlight^^ and [alias]([[Page]])";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("nested within quote", () => {
+  test("nested within quote", async () => {
     const input = [
       "> Quote with:",
       "> - [ ] Task",
@@ -534,7 +538,7 @@ Deno.test("Complex Cases", async (t) => {
     assertEquals(translate(input), expected);
   });
 
-  await t.step("callout with content", () => {
+  test("callout with content", async () => {
     const input = [
       "> [!note]",
       "> Note with ==highlight==",
@@ -553,7 +557,7 @@ Deno.test("Complex Cases", async (t) => {
     assertEquals(translate(input), expected);
   });
 
-  await t.step("callout with blank lines", () => {
+  test("callout with blank lines", async () => {
     const input = [
       "> [!note]",
       ">  ",
@@ -574,7 +578,7 @@ Deno.test("Complex Cases", async (t) => {
     assertEquals(translate(input), expected);
   });
 
-  await t.step("nested block elements", () => {
+  test("nested block elements", async () => {
     const input = [
       "> [!note]",
       "> Outer callout",
@@ -602,7 +606,7 @@ Deno.test("Complex Cases", async (t) => {
     assertEquals(translate(input), expected);
   });
 
-  await t.step("indented quote blocks inside lists", () => {
+  test("indented quote blocks inside lists", async () => {
     const input = [
       "- this is a list",
       "  - with a sub list",
@@ -642,60 +646,60 @@ Deno.test("Complex Cases", async (t) => {
 });
 
 // Edge Cases
-Deno.test("Edge Cases", async (t) => {
-  await t.step("unterminated highlight", () => {
+describe("Edge Cases", () => {
+  test("unterminated highlight", async () => {
     const input = "Text with ==unterminated highlight";
     const expected = "Text with ==unterminated highlight";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("unterminated wiki-link", () => {
+  test("unterminated wiki-link", async () => {
     const input = "Text with [[Page|unterminated alias";
     const expected = "Text with [[Page|unterminated alias";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("escaped characters", () => {
+  test("escaped characters", async () => {
     const input = "Text with \\==not a highlight== and \\[[not a link]]";
     const expected = "Text with \\==not a highlight== and \\[[not a link]]";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("no text before tasks", () => {
+  test("no text before tasks", async () => {
     const input = "Text before - [ ]";
     const expected = input;
     assertEquals(translate(input), expected);
   });
 });
 
-Deno.test("Empty Elements", async (t) => {
-  await t.step("empty highlights", () => {
+describe("Empty Elements", () => {
+  test("empty highlights", async () => {
     const input = "====";
     const expected = "^^^^";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("empty wiki links", () => {
+  test("empty wiki links", async () => {
     const input = "[[|]]";
     const expected = "[[|]]"; // Should be preserved as-is
     assertEquals(translate(input), expected);
   });
 
-  await t.step("empty tasks", () => {
+  test("empty tasks", async () => {
     const input = "- [ ]";
     const expected = "- TODO";
     assertEquals(translate(input), expected);
   });
 
-  await t.step("mixed empty elements", () => {
+  test("mixed empty elements", async () => {
     const input = "==== and [[|]]";
     const expected = "^^^^ and [[|]]";
     assertEquals(translate(input), expected);
   });
 });
 
-Deno.test("Numbered Lists", async (t) => {
-  await t.step("simple numbered list", () => {
+describe("Numbered Lists", () => {
+  test("simple numbered list", async () => {
     const input = [
       "1. one",
       "2. two",
@@ -714,7 +718,7 @@ Deno.test("Numbered Lists", async (t) => {
     assertEquals(translate(input), expected);
   });
 
-  await t.step("nested numbered list", () => {
+  test("nested numbered list", async () => {
     const input = [
       "- a",
       "  1. a1",
@@ -742,7 +746,7 @@ Deno.test("Numbered Lists", async (t) => {
     assertEquals(translate(input), expected);
   });
 
-  await t.step("numbered list with text", () => {
+  test("numbered list with text", async () => {
     const input = [
       "1. one",
       "2. two",
@@ -763,7 +767,7 @@ Deno.test("Numbered Lists", async (t) => {
     assertEquals(translate(input), expected);
   });
 
-  await t.step("mixed list types", () => {
+  test("mixed list types", async () => {
     const input = [
       "- bullet",
       "1. numbered",
@@ -783,7 +787,7 @@ Deno.test("Numbered Lists", async (t) => {
     assertEquals(translate(input), expected);
   });
 
-  await t.step("numbered list with other content", () => {
+  test("numbered list with other content", async () => {
     const input = [
       "1. item with ==highlight== and [[Page|alias]]",
       "2. another item",
@@ -799,7 +803,7 @@ Deno.test("Numbered Lists", async (t) => {
     assertEquals(translate(input), expected);
   });
 
-  await t.step("numbered list with empty lines", () => {
+  test("numbered list with empty lines", async () => {
     const input = [
       "1. one",
       "",
@@ -823,8 +827,8 @@ Deno.test("Numbered Lists", async (t) => {
   });
 });
 
-Deno.test("Frontmatter Conversion", async (t) => {
-  await t.step("basic frontmatter", () => {
+describe("Frontmatter Conversion", () => {
+  test("basic frontmatter", async () => {
     const input = `
 ---
 aliases: ["buh", "bar"]
@@ -849,7 +853,7 @@ This is a sample content.
     assertEquals(translate(input), expected);
   });
 
-  await t.step("frontmatter with single values", () => {
+  test("frontmatter with single values", async () => {
     const input = `
 ---
 title: Sample Title
@@ -871,7 +875,7 @@ This is a sample content.
     assertEquals(translate(input), expected);
   });
 
-  await t.step("no frontmatter", () => {
+  test("no frontmatter", async () => {
     const input = `
 This is a sample content 
 without frontmatter.

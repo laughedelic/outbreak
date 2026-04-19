@@ -1,0 +1,25 @@
+{
+  "name": "outbreak",
+  "version": "0.2.0",
+  "description": "Markdown converter and outliner for migration from Obsidian to Logseq",
+  "type": "module",
+  "license": "MIT",
+  "repository": "laughedelic/outbreak",
+  "bin": {
+    "outbreak": "./outbreak.ts"
+  },
+  "scripts": {
+    "start": "bun run outbreak.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "moment": "^2.30.1",
+    "picocolors": "^1.1.1",
+    "yaml": "^2.8.1"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.7.2"
+  }
+}

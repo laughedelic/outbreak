@@ -1,8 +1,8 @@
-import { assertEquals } from "jsr:@std/assert";
+import { describe, expect, test } from "bun:test";
 import { markdownToLogseq } from "./outbreak.ts";
 
-Deno.test("Comprehensive test", async (t) => {
-  await t.step("full document", () => {
+describe("Comprehensive test", () => {
+  test("full document", () => {
     const input = `
 ---
 aliases: ["note1", "test note"]
@@ -122,6 +122,6 @@ tags:: test, example
       \`\`\`
       `.trim();
 
-    assertEquals(markdownToLogseq(input), expected);
+    expect(markdownToLogseq(input)).toBe(expected);
   });
 });

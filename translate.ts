@@ -1,4 +1,4 @@
-import * as yaml from "jsr:@std/yaml/parse";
+import * as yaml from "yaml";
 
 type ConversionRule = {
   name: string;
@@ -340,7 +340,7 @@ export function parseFrontmatter(
   }) as Frontmatter;
 
   const body = content.replace(frontmatterRegex, "");
-  return { frontmatter: parsedYaml, body };
+  return { frontmatter: parsedYaml ?? {}, body };
 }
 
 export function renameAndFilterProperties(
@@ -486,17 +486,16 @@ export function translate(
 }
 
 if (import.meta.main) { // CLI
-  const inputFile = Deno.args[0];
-  const outputFile = Deno.args[1];
+  const [inputFile, outputFile] = Bun.argv.slice(2);
 
   if (!inputFile || !outputFile) {
     console.log(
-      "Usage: deno run --allow-read --allow-write translate.ts <input-file> <output-file>",
+      "Usage: bun run translate.ts <input-file> <output-file>",
     );
-    Deno.exit(1);
+    process.exit(1);
   }
 
-  const content = await Deno.readTextFile(inputFile);
+  const content = await Bun.file(inputFile).text();
   const converted = translate(content);
-  await Deno.writeTextFile(outputFile, converted);
+  await Bun.write(outputFile, converted);
 }

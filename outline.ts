@@ -196,17 +196,16 @@ export function outlineMarkdown(
 }
 
 if (import.meta.main) { // CLI
-  const inputFile = Deno.args[0];
-  const outputFile = Deno.args[1];
+  const [inputFile, outputFile] = Bun.argv.slice(2);
 
   if (!inputFile || !outputFile) {
     console.log(
-      "Usage: deno run --allow-read --allow-write outliner.ts <input-file> <output-file>",
+      "Usage: bun run outline.ts <input-file> <output-file>",
     );
-    Deno.exit(1);
+    process.exit(1);
   }
 
-  const content = await Deno.readTextFile(inputFile);
+  const content = await Bun.file(inputFile).text();
   const outlined = outlineMarkdown(content, { listNesting: "paragraph" });
-  await Deno.writeTextFile(outputFile, outlined);
+  await Bun.write(outputFile, outlined);
 }

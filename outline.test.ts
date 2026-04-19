@@ -1,9 +1,12 @@
-import { assertEquals } from "jsr:@std/assert";
+import { describe, expect, test } from "bun:test";
+const assertEquals = <T>(actual: T, expected: T, _msg?: string): void => {
+  expect(actual).toEqual(expected as never);
+};
 import { outlineMarkdown } from "./outline.ts";
 import { splitIntoChunks } from "./outline.ts";
 
-Deno.test("outlineMarkdown", async (t) => {
-  await t.step("should convert headings and paragraphs correctly", () => {
+describe("outlineMarkdown", () => {
+  test("should convert headings and paragraphs correctly", async () => {
     const input = `
 # h1
 
@@ -40,7 +43,7 @@ another paragraph
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step("should handle nested headings correctly", () => {
+  test("should handle nested headings correctly", async () => {
     const input = `
 # h1
 
@@ -87,7 +90,7 @@ h4 paragraph out of order
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step("should handle tags and checkboxes correctly", () => {
+  test("should handle tags and checkboxes correctly", async () => {
     const input = `
 ## h2-1
 
@@ -133,8 +136,8 @@ and more of this mess
   });
 });
 
-Deno.test("outlineMarkdown handling mixed lists and headings", async (t) => {
-  await t.step("should handle lists before and after headings", () => {
+describe("outlineMarkdown handling mixed lists and headings", () => {
+  test("should handle lists before and after headings", async () => {
     const input = `
 - one
 - two
@@ -154,7 +157,7 @@ Deno.test("outlineMarkdown handling mixed lists and headings", async (t) => {
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step("heading should split the list without blank lines", () => {
+  test("heading should split the list without blank lines", async () => {
     const input = `
 - one
 - two
@@ -172,7 +175,7 @@ Deno.test("outlineMarkdown handling mixed lists and headings", async (t) => {
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step("hrule should end the list", () => {
+  test("hrule should end the list", async () => {
     const input = `
 - one
 - two
@@ -195,7 +198,7 @@ Deno.test("outlineMarkdown handling mixed lists and headings", async (t) => {
   });
 });
 
-Deno.test("outlineMarkdown with listNesting option", async (t) => {
+describe("outlineMarkdown with listNesting option", () => {
   const input = `
 # h1
 
@@ -216,7 +219,7 @@ paragraph
 paragraph
 `.trim();
 
-  await t.step("no extra nesting", () => {
+  test("no extra nesting", async () => {
     const expectedOutput = `
 - # h1
   - a
@@ -238,7 +241,7 @@ paragraph
     );
   });
 
-  await t.step("nesting lists in paragraphs", () => {
+  test("nesting lists in paragraphs", async () => {
     const expectedOutput = `
 - # h1
   - a
@@ -260,7 +263,7 @@ paragraph
     );
   });
 
-  await t.step("nesting lists in empty blocks", () => {
+  test("nesting lists in empty blocks", async () => {
     const expectedOutput = `
 - # h1
   -
@@ -285,8 +288,8 @@ paragraph
   });
 });
 
-Deno.test("outlineMarkdown handling block quotes", async (t) => {
-  await t.step("correct quote indentation", () => {
+describe("outlineMarkdown handling block quotes", () => {
+  test("correct quote indentation", async () => {
     const input = `
 # h1
 
@@ -326,7 +329,7 @@ quote
     );
   });
 
-  await t.step("outlineMarkdown handling block quotes with lists", () => {
+  test("outlineMarkdown handling block quotes with lists", async () => {
     const input = `
 # h1
 
@@ -371,8 +374,8 @@ quote
   });
 });
 
-Deno.test("outlineMarkdown handling code blocks", async (t) => {
-  await t.step("should handle starting with a code block", () => {
+describe("outlineMarkdown handling code blocks", () => {
+  test("should handle starting with a code block", async () => {
     const input = `
 \`\`\`js
 console.log("Hello, world!");
@@ -397,7 +400,7 @@ Some text
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step("should handle ending with a code block", () => {
+  test("should handle ending with a code block", async () => {
     const input = `
 # Header
 Some text
@@ -418,7 +421,7 @@ console.log("Goodbye, world!");
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step("should handle a code block under a header", () => {
+  test("should handle a code block under a header", async () => {
     const input = `
 # Header
 
@@ -441,7 +444,7 @@ console.log("Goodbye, world!");
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step("should handle a code block within a list", () => {
+  test("should handle a code block within a list", async () => {
     const input = `
 - List item
   \`\`\`js
@@ -461,7 +464,7 @@ console.log("Goodbye, world!");
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step("should handle multiple code blocks", () => {
+  test("should handle multiple code blocks", async () => {
     const input = `
 \`\`\`js
 console.log("Block 1");
@@ -487,7 +490,7 @@ console.log("Block 2");
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step("should handle code blocks together with lists", () => {
+  test("should handle code blocks together with lists", async () => {
     const input = `
 \`\`\`text
 code block
@@ -525,8 +528,8 @@ code block
   });
 });
 
-Deno.test("outlineMarkdown handling lists", async (t) => {
-  await t.step("should handle multiline lists", () => {
+describe("outlineMarkdown handling lists", () => {
+  test("should handle multiline lists", async () => {
     const input = `
 paragraph
 
@@ -555,7 +558,7 @@ another paragraph
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step("newlines shouldn't break lists", () => {
+  test("newlines shouldn't break lists", async () => {
     const input = `
 - this is a list
   - with a sub list
@@ -598,8 +601,8 @@ another paragraph
   });
 });
 
-Deno.test("outlineMarkdown handling code blocks in lists", async (t) => {
-  await t.step("should handle indented code blocks inside lists", () => {
+describe("outlineMarkdown handling code blocks in lists", () => {
+  test("should handle indented code blocks inside lists", async () => {
     const input = `
 - list item
   - nested item
@@ -643,7 +646,7 @@ Deno.test("outlineMarkdown handling code blocks in lists", async (t) => {
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step("should handle text after a code block", () => {
+  test("should handle text after a code block", async () => {
     const input = `
 - list item
   \`\`\`
@@ -675,7 +678,7 @@ Deno.test("outlineMarkdown handling code blocks in lists", async (t) => {
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step("should handle blank lines before/after code blocks", () => {
+  test("should handle blank lines before/after code blocks", async () => {
     const input = `
 - list item
 
@@ -713,7 +716,7 @@ Deno.test("outlineMarkdown handling code blocks in lists", async (t) => {
     assertEquals(outlineMarkdown(input), expectedOutput);
   });
 
-  await t.step(
+  test(
     "should handle code blocks on different levels of nested lists",
     () => {
       const input = `
@@ -750,7 +753,7 @@ Deno.test("outlineMarkdown handling code blocks in lists", async (t) => {
     },
   );
 
-  await t.step("should handle edge cases with code blocks", () => {
+  test("should handle edge cases with code blocks", async () => {
     const input = `
 - list item
   \`\`\`
