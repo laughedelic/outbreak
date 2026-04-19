@@ -28,24 +28,21 @@ While you can [make Obsidian play nicely with Logseq](https://discuss.logseq.com
 >
 > Also, documentation may be lacking, but don't hesitate to ask for help in the [discussions](https://github.com/laughedelic/outbreak/discussions/new?category=q-a)
 
-Until there are release binaries, you need to have [Deno](https://deno.land) runtime installed on your system.
+Until there are release binaries, you need to have [Bun](https://bun.sh) installed on your system (1.1+).
 
-Then you can point Deno to the script file on GitHub to run it:
-
-```sh
-deno run https://raw.githubusercontent.com/laughedelic/outbreak/main/outbreak.ts <obsidian-vault-path> <output-path>
-```
-
-Alternatively, you clone the repository and run it locally. This is recommended if you want to modify the script. Once you are in the cloned repository, you can run it with the following command:
+Clone the repository, install dependencies, and run it locally:
 
 ```sh
-deno run outbreak.ts <obsidian-vault-path> <output-path>
+git clone https://github.com/laughedelic/outbreak.git
+cd outbreak
+bun install
+bun run outbreak.ts <obsidian-vault-path> <output-path>
 ```
 
-Thanks to the secure Deno runtime, the script will *explicitly ask you for permissions* to read the input files (not modify!) and write the output files. So you know that you are not giving these scipts access to do anything else. It will then plan the migration, *show you the summary*, and ask for confirmation before proceeding.
+The script will plan the migration, *show you the summary*, and ask for confirmation before proceeding.
 
-- You can use `deno run --allow-read --allow-write ...` to skip the permissions prompt.
-- There is also a `--dry-run` flag that you can use to see the plan without actually writing any files.
+- Use the `--dry-run` flag to see the plan without writing any files.
+- Use `--use-namespaces` to convert the folder structure to Logseq namespaces.
 
 After you run the migration, you can open the destination folder in Logseq and see the results. If you run it more than once (e.g. after some adjustments), you should re-index the folder in Logseq to make sure it picks up the changes.
 
@@ -66,18 +63,17 @@ After you run the migration, you can open the destination folder in Logseq and s
 
 ## Development instructions
 
-1. Setup: Ensure you have Deno installed on your system.
+1. Setup: install [Bun](https://bun.sh) and run `bun install`.
 2. Run tests:
 
    ```sh
-   deno test
+   bun test
    ```
 
-3. Linting and formatting:
+3. Type-check:
 
    ```sh
-   deno lint
-   deno fmt
+   bun run typecheck
    ```
 
 > [!TIP]
